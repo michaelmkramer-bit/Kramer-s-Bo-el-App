@@ -25,6 +25,9 @@
         .btn-start { background: #f36f21; color: white; font-weight: bold; border: none; cursor: pointer; font-size: 18px; margin-top: 10px; }
         .btn-start:hover { background: #d95d13; }
         
+        .btn-finish { background: #2e7d32; color: white; font-weight: bold; border: none; cursor: pointer; padding: 12px; font-size: 16px; margin-top: 10px; }
+        .btn-finish:hover { background: #1b5e20; }
+
         .btn-undo { background: #546e7a; color: white; font-weight: bold; border: none; cursor: pointer; padding: 10px; font-size: 15px; }
         .btn-undo:disabled { background: #37474f; color: #78909c; cursor: not-allowed; }
         .btn-add { background: #424242; color: #ffb74d; border: 1px dashed #ffb74d; font-size: 14px; cursor: pointer; }
@@ -44,6 +47,11 @@
         .t2 .badge { background: #1e88e5; }
         
         .sub-text { font-size: 13px; font-weight: normal; display: block; margin-top: 4px; opacity: 0.9; }
+        
+        /* Protokoll-Design */
+        .winner-box { background: #2e7d32; color: #fff; padding: 15px; border-radius: 10px; text-align: center; font-size: 20px; font-weight: bold; margin-bottom: 15px; border: 2px solid #4caf50; }
+        .score-box { background: #2a2e35; border: 1px solid #3a3f47; padding: 12px; border-radius: 8px; margin-bottom: 10px; font-size: 16px; display: flex; justify-content: space-between; align-items: center; }
+        .score-box.winner { border: 2px solid #4caf50; background: #1f3a22; }
     </style>
 </head>
 <body>
@@ -111,17 +119,68 @@
             
         </div>
 
+        <button class="btn-finish" onclick="finishGame()">🏁 Spiel Beenden & Protokoll Erstellen</button>
+
+    </div>
+
+    <!-- PROTOKOLL SCREEN -->
+    <div id="protocolScreen" class="card hidden">
+        <div class="logo-container">
+            <img src="Bosseln.jpg" class="logo" style="max-width: 120px;" alt="Kramer's Boßeln Logo">
+        </div>
+        <h2 style="text-align: center; margin-top: 0;">Endergebnis & Protokoll</h2>
+        
+        <div id="winnerBanner" class="winner-box"></div>
+        <div id="protocolSummary"></div>
+
+        <button class="btn-start" onclick="downloadProtocol()">📄 Protokoll Als Datei Speichern</button>
+        <button class="btn-add" style="margin-top: 10px; background: #d32f2f; color: white; border: none;" onclick="resetAll()">🔄 Neues Spiel Starten</button>
     </div>
 
 <script>
 let gameState = {
+    isGameActive: false,
     teams: [],
     history: []
 };
 
+// Schutz vor versehentlichem Beenden
+window.addEventListener('beforeunload', function (e) {
+    if (gameState.isGameActive) {
+        e.preventDefault();
+        e.returnValue = 'Das Spiel läuft noch! Möchtest du die Seite wirklich verlassen?';
+    }
+});
+
+// Browser-Zurück-Taste abfangen
+window.addEventListener('popstate', function(event) {
+    if (gameState.isGameActive) {
+        history.pushState(null, null, location.href);
+        if (gameState.history.length > 0) {
+            undoLastThrow();
+        }
+    }
+});
+
 function initSetup() {
+    const savedState = localStorage.getItem('bossel_game_state');
+    if (savedState) {
+        gameState = JSON.parse(savedState);
+        if (gameState.isGameActive) {
+            document.getElementById('setupScreen').classList.add('hidden');
+            document.getElementById('gameScreen').classList.remove('hidden');
+            history.pushState(null, null, location.href);
+            updateUI();
+            return;
+        }
+    }
+
     addPlayerField(1, "Spieler 1");
     addPlayerField(2, "Spieler 1");
+}
+
+function saveState() {
+    localStorage.setItem('bossel_game_state', JSON.stringify(gameState));
 }
 
 function addPlayerField(teamNum, defaultValue = "") {
@@ -146,27 +205,30 @@ function startGame() {
         { name: document.getElementById('t2Name').value || "Team Blau", players: getPlayers(2), nextP: 0 }
     ];
     gameState.history = [];
+    gameState.isGameActive = true;
+
+    saveState();
 
     document.getElementById('setupScreen').classList.add('hidden');
     document.getElementById('gameScreen').classList.remove('hidden');
+    
+    history.pushState(null, null, location.href);
     updateUI();
 }
 
 function recordThrow(teamIdx) {
     const team = gameState.teams[teamIdx];
-    
-    // Aktuellen Stand im Verlauf speichern
+    const player = team.players[team.nextP];
+
     gameState.history.push({
         teamIdx: teamIdx,
         playerIdx: team.nextP
     });
 
-    // Wurf dem aktuellen Spieler anrechnen
-    team.players[team.nextP].throws++;
-    
-    // Nächsten Spieler des Teams auswählen (Rotation)
+    player.throws++;
     team.nextP = (team.nextP + 1) % team.players.length;
 
+    saveState();
     updateUI();
 }
 
@@ -182,6 +244,7 @@ function undoLastThrow() {
 
     team.nextP = lastAction.playerIdx;
 
+    saveState();
     updateUI();
 }
 
@@ -216,6 +279,89 @@ function updateUI() {
             list.appendChild(item);
         });
     });
+}
+
+function finishGame() {
+    if (!confirm("Möchtest du das Spiel beenden und das Ergebnis anzeigen?")) return;
+
+    gameState.isGameActive = false;
+    saveState();
+
+    document.getElementById('gameScreen').classList.add('hidden');
+    document.getElementById('protocolScreen').classList.remove('hidden');
+
+    const t1 = gameState.teams[0];
+    const t2 = gameState.teams[1];
+
+    const t1Total = t1.players.reduce((sum, p) => sum + p.throws, 0);
+    const t2Total = t2.players.reduce((sum, p) => sum + p.throws, 0);
+
+    const banner = document.getElementById('winnerBanner');
+    const summary = document.getElementById('protocolSummary');
+
+    let t1Winner = false;
+    let t2Winner = false;
+
+    if (t1Total < t2Total) {
+        banner.innerText = `🏆 Sieger: ${t1.name}`;
+        t1Winner = true;
+    } else if (t2Total < t1Total) {
+        banner.innerText = `🏆 Sieger: ${t2.name}`;
+        t2Winner = true;
+    } else {
+        banner.innerText = `🤝 Unentschieden!`;
+        banner.style.background = "#546e7a";
+        banner.style.borderColor = "#78909c";
+    }
+
+    summary.innerHTML = `
+        <div class="score-box ${t1Winner ? 'winner' : ''}">
+            <span><strong class="t1-color">${t1.name}</strong> ${t1Winner ? '👑 (Sieger)' : ''}</span>
+            <strong>${t1Total} Würfe</strong>
+        </div>
+        <div class="score-box ${t2Winner ? 'winner' : ''}">
+            <span><strong class="t2-color">${t2.name}</strong> ${t2Winner ? '👑 (Sieger)' : ''}</span>
+            <strong>${t2Total} Würfe</strong>
+        </div>
+    `;
+}
+
+function downloadProtocol() {
+    const t1 = gameState.teams[0];
+    const t2 = gameState.teams[1];
+
+    const t1Total = t1.players.reduce((s,p) => s + p.throws, 0);
+    const t2Total = t2.players.reduce((s,p) => s + p.throws, 0);
+
+    let winnerText = "Unentschieden";
+    if (t1Total < t2Total) winnerText = `${t1.name} gewinnt mit ${t1Total} Würfen!`;
+    if (t2Total < t1Total) winnerText = `${t2.name} gewinnt mit ${t2Total} Würfen!`;
+
+    let content = `=======================================\n`;
+    content += `        BOßEL SPIEL-PROTOKOLL          \n`;
+    content += `        Datum: ${new Date().toLocaleDateString()}       \n`;
+    content += `=======================================\n\n`;
+    
+    content += `ENDERGEBNIS:\n`;
+    content += `---------------------------------------\n`;
+    content += `${t1.name}: ${t1Total} Gesamtwürfe\n`;
+    content += `${t2.name}: ${t2Total} Gesamtwürfe\n`;
+    content += `---------------------------------------\n`;
+    content += `ERGEBNIS: ${winnerText}\n`;
+    content += `=======================================\n`;
+
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `Bossel_Ergebnis_${new Date().toISOString().slice(0,10)}.txt`;
+    a.click();
+}
+
+function resetAll() {
+    if (confirm("Möchtest du wirklich alle Spieldaten löschen und ein neues Spiel beginnen?")) {
+        localStorage.removeItem('bossel_game_state');
+        location.reload();
+    }
 }
 
 window.onload = initSetup;
