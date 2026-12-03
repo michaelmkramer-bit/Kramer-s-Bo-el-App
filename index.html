@@ -10,8 +10,12 @@
         .card { background: #1e2227; padding: 15px; border-radius: 12px; margin-bottom: 15px; box-shadow: 0 4px 12px rgba(0,0,0,0.3); border: 1px solid #3a3f47; }
         .hidden { display: none; }
         
-        .app-header { text-align: center; margin-bottom: 15px; color: #f36f21; font-weight: 900; font-size: 28px; letter-spacing: 0.5px; }
-        .app-header.compact { font-size: 22px; margin-bottom: 10px; }
+        .app-header-wrap { display: flex; align-items: center; justify-content: center; gap: 12px; margin-bottom: 15px; }
+        .app-header-wrap.compact { gap: 10px; margin-bottom: 10px; }
+        .app-logo { width: 52px; height: 52px; object-fit: contain; border-radius: 8px; }
+        .app-header-wrap.compact .app-logo { width: 40px; height: 40px; }
+        .app-header { color: #f36f21; font-weight: 900; font-size: 26px; letter-spacing: 0.5px; line-height: 1.1; }
+        .app-header-wrap.compact .app-header { font-size: 21px; }
         
         input, button { padding: 12px; margin: 5px 0; width: 100%; border-radius: 8px; border: 1px solid #444; font-size: 16px; background: #2a2e35; color: #fff; }
         input:focus { border-color: #f36f21; outline: none; }
@@ -66,7 +70,10 @@
 
     <!-- SETUP SCREEN -->
     <div id="setupScreen" class="card">
-        <div class="app-header">Kramer's Boßel App</div>
+        <div class="app-header-wrap">
+            <img class="app-logo" src="Bosseln.jpg" alt="Kramer's Boßeln Logo">
+            <div class="app-header">Kramer's Boßel App</div>
+        </div>
         
         <h2 style="text-align: center; margin-top: 0;">Spieler-Einrichtung</h2>
         
@@ -87,7 +94,10 @@
     <!-- GAME SCREEN -->
     <div id="gameScreen" class="hidden">
         
-        <div class="app-header compact">Kramer's Boßel App</div>
+        <div class="app-header-wrap compact">
+            <img class="app-logo" src="Bosseln.jpg" alt="Kramer's Boßeln Logo">
+            <div class="app-header">Kramer's Boßel App</div>
+        </div>
 
         <!-- RÜCKGÄNGIG BUTTON -->
         <button id="btnUndo" class="btn-undo" onclick="undoLastThrow()" disabled>↺ Letzten Wurf rückgängig machen</button>
@@ -129,7 +139,10 @@
 
     <!-- PROTOKOLL SCREEN -->
     <div id="protocolScreen" class="card hidden">
-        <div class="app-header compact">Kramer's Boßel App</div>
+        <div class="app-header-wrap compact">
+            <img class="app-logo" src="Bosseln.jpg" alt="Kramer's Boßeln Logo">
+            <div class="app-header">Kramer's Boßel App</div>
+        </div>
         <h2 style="text-align: center; margin-top: 0;">Endergebnis-Protokoll</h2>
         
         <!-- Hier wird das generierte Bild angezeigt -->
@@ -148,6 +161,19 @@ let gameState = {
     teams: [],
     history: []
 };
+
+// Logo vorladen für das Canvas-Protokoll
+const logoImg = new Image();
+logoImg.crossOrigin = "anonymous";
+logoImg.src = "Bosseln.jpg";
+
+// Falls eine .app-logo im DOM schon geladen ist, direkt verwenden
+window.addEventListener('DOMContentLoaded', () => {
+    const domLogo = document.querySelector('.app-logo');
+    if (domLogo && domLogo.complete && domLogo.naturalWidth > 0) {
+        logoImg.src = domLogo.src;
+    }
+});
 
 // Schutz vor versehentlichem Beenden
 window.addEventListener('beforeunload', function (e) {
@@ -301,7 +327,12 @@ function finishGame() {
     const t1Total = t1.players.reduce((sum, p) => sum + p.throws, 0);
     const t2Total = t2.players.reduce((sum, p) => sum + p.throws, 0);
 
-    drawProtocolImage(t1, t2, t1Total, t2Total);
+    if (logoImg.complete && logoImg.naturalWidth > 0) {
+        drawProtocolImage(t1, t2, t1Total, t2Total);
+    } else {
+        logoImg.onload = () => drawProtocolImage(t1, t2, t1Total, t2Total);
+        logoImg.onerror = () => drawProtocolImage(t1, t2, t1Total, t2Total);
+    }
 }
 
 // Hilfsfunktion für abgerundete Rechtecke auf dem Canvas
@@ -325,7 +356,7 @@ function drawProtocolImage(t1, t2, t1Total, t2Total) {
 
     const maxPlayers = Math.max(t1.players.length, t2.players.length);
     const width = 800;
-    const height = 560 + (maxPlayers * 36);
+    const height = 570 + (maxPlayers * 36);
 
     canvas.width = width;
     canvas.height = height;
@@ -339,15 +370,40 @@ function drawProtocolImage(t1, t2, t1Total, t2Total) {
     ctx.lineWidth = 6;
     ctx.strokeRect(12, 12, width - 24, height - 24);
 
-    // Header
+    // Logo oben links zeichnen (falls geladen)
+    const hasLogo = logoImg.complete && logoImg.naturalWidth > 0;
+    if (hasLogo) {
+        const logoSize = 96;
+        const logoX = 42;
+        const logoY = 26;
+
+        roundRect(ctx, logoX - 4, logoY - 4, logoSize + 8, logoSize + 8, 14);
+        ctx.fillStyle = "#2a2e35";
+        ctx.fill();
+        ctx.strokeStyle = "#f36f21";
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        // Seitenverhältnis des Logos sauber einpassen
+        const ratio = Math.min(logoSize / logoImg.naturalWidth, logoSize / logoImg.naturalHeight);
+        const drawW = logoImg.naturalWidth * ratio;
+        const drawH = logoImg.naturalHeight * ratio;
+        const offsetX = logoX + (logoSize - drawW) / 2;
+        const offsetY = logoY + (logoSize - drawH) / 2;
+
+        ctx.drawImage(logoImg, offsetX, offsetY, drawW, drawH);
+    }
+
+    // Header (zentriert oder leicht nach rechts versetzt, wenn Logo links sitzt)
+    const headerCenterX = hasLogo ? (width / 2) + 35 : width / 2;
     ctx.fillStyle = "#f36f21";
     ctx.font = "900 36px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText("Kramer's Boßel App", width / 2, 65);
+    ctx.fillText("Kramer's Boßel App", headerCenterX, 66);
 
     ctx.fillStyle = "#9aa0a6";
     ctx.font = "18px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-    ctx.fillText(`Offizielles Spiel-Protokoll  •  ${new Date().toLocaleDateString('de-DE')}`, width / 2, 98);
+    ctx.fillText(`Offizielles Spiel-Protokoll  •  ${new Date().toLocaleDateString('de-DE')}`, headerCenterX, 100);
 
     // Sieger & Differenz berechnen (wenigste Würfe gewinnen!)
     const diff = Math.abs(t1Total - t2Total);
@@ -358,7 +414,7 @@ function drawProtocolImage(t1, t2, t1Total, t2Total) {
     const winnerTotal = t1Winner ? t1Total : t2Total;
 
     // Sieger-Banner Box
-    const bannerY = 125;
+    const bannerY = 138;
     const bannerH = 140;
     roundRect(ctx, 40, bannerY, width - 80, bannerH, 16);
     if (isDraw) {
@@ -373,6 +429,7 @@ function drawProtocolImage(t1, t2, t1Total, t2Total) {
     ctx.lineWidth = 4;
     ctx.stroke();
 
+    ctx.textAlign = "center";
     if (isDraw) {
         ctx.fillStyle = "#ffffff";
         ctx.font = "bold 34px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
@@ -389,7 +446,6 @@ function drawProtocolImage(t1, t2, t1Total, t2Total) {
         ctx.font = "900 38px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
         ctx.fillText(`🏆 ${winnerTeam.name}`, width / 2, bannerY + 82);
 
-        // Differenz-Badge im Banner
         const diffText = diff === 1 ? "1 Wurf weniger" : `${diff} Würfe weniger`;
         ctx.fillStyle = "#ffd54f";
         ctx.font = "bold 22px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
@@ -397,7 +453,7 @@ function drawProtocolImage(t1, t2, t1Total, t2Total) {
     }
 
     // Team-Boxen nebeneinander
-    const boxY = 290;
+    const boxY = 302;
     const boxW = (width - 105) / 2;
     const boxH = height - boxY - 40;
 
@@ -454,16 +510,24 @@ function drawProtocolImage(t1, t2, t1Total, t2Total) {
     });
 
     // Canvas als Bild in <img> laden
-    const imgElement = document.getElementById('protocolImage');
-    imgElement.src = canvas.toDataURL('image/png');
+    try {
+        const imgElement = document.getElementById('protocolImage');
+        imgElement.src = canvas.toDataURL('image/png');
+    } catch (err) {
+        console.warn("Canvas-Export blockiert (z. B. durch file://-Zugriff). Fallback wird genutzt.", err);
+    }
 }
 
 function downloadProtocol() {
     const canvas = document.getElementById('protocolCanvas');
-    const a = document.createElement('a');
-    a.href = canvas.toDataURL('image/png');
-    a.download = `Bossel_Ergebnis_${new Date().toISOString().slice(0,10)}.png`;
-    a.click();
+    try {
+        const a = document.createElement('a');
+        a.href = canvas.toDataURL('image/png');
+        a.download = `Bossel_Ergebnis_${new Date().toISOString().slice(0,10)}.png`;
+        a.click();
+    } catch (err) {
+        alert("Dein Browser blockiert den direkten Bild-Download bei lokal geöffneten Dateien mit externem Bild. Tipp: Starte die Datei über einen lokalen Server (z. B. VS Code Live Server) oder nutze 'Bild speichern unter...' auf dem angezeigten Protokollbild.");
+    }
 }
 
 function resetAll() {
