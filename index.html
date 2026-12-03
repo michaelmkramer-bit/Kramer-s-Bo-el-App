@@ -48,10 +48,18 @@
         
         .sub-text { font-size: 13px; font-weight: normal; display: block; margin-top: 4px; opacity: 0.9; }
         
-        /* Protokoll-Design */
-        .winner-box { background: #2e7d32; color: #fff; padding: 15px; border-radius: 10px; text-align: center; font-size: 20px; font-weight: bold; margin-bottom: 15px; border: 2px solid #4caf50; }
-        .score-box { background: #2a2e35; border: 1px solid #3a3f47; padding: 12px; border-radius: 8px; margin-bottom: 10px; font-size: 16px; display: flex; justify-content: space-between; align-items: center; }
-        .score-box.winner { border: 2px solid #4caf50; background: #1f3a22; }
+        /* Bild-Protokoll Styling */
+        .protocol-img-wrapper {
+            text-align: center;
+            margin: 10px 0 15px 0;
+        }
+        #protocolImage {
+            max-width: 100%;
+            height: auto;
+            border-radius: 12px;
+            border: 2px solid #3a3f47;
+            box-shadow: 0 6px 18px rgba(0,0,0,0.45);
+        }
     </style>
 </head>
 <body>
@@ -122,12 +130,15 @@
     <!-- PROTOKOLL SCREEN -->
     <div id="protocolScreen" class="card hidden">
         <div class="app-header compact">Kramer's Boßel App</div>
-        <h2 style="text-align: center; margin-top: 0;">Endergebnis & Protokoll</h2>
+        <h2 style="text-align: center; margin-top: 0;">Endergebnis-Protokoll</h2>
         
-        <div id="winnerBanner" class="winner-box"></div>
-        <div id="protocolSummary"></div>
+        <!-- Hier wird das generierte Bild angezeigt -->
+        <div class="protocol-img-wrapper">
+            <img id="protocolImage" alt="Boßel Ergebnis-Protokoll" />
+        </div>
+        <canvas id="protocolCanvas" class="hidden"></canvas>
 
-        <button class="btn-start" onclick="downloadProtocol()">📄 Protokoll Als Datei Speichern</button>
+        <button class="btn-start" onclick="downloadProtocol()">🖼️ Protokoll als Bild speichern</button>
         <button class="btn-add" style="margin-top: 10px; background: #d32f2f; color: white; border: none;" onclick="resetAll()">🔄 Neues Spiel Starten</button>
     </div>
 
@@ -290,64 +301,168 @@ function finishGame() {
     const t1Total = t1.players.reduce((sum, p) => sum + p.throws, 0);
     const t2Total = t2.players.reduce((sum, p) => sum + p.throws, 0);
 
-    const banner = document.getElementById('winnerBanner');
-    const summary = document.getElementById('protocolSummary');
+    drawProtocolImage(t1, t2, t1Total, t2Total);
+}
 
-    let t1Winner = false;
-    let t2Winner = false;
+// Hilfsfunktion für abgerundete Rechtecke auf dem Canvas
+function roundRect(ctx, x, y, width, height, radius) {
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.lineTo(x + width - radius, y);
+    ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+    ctx.lineTo(x + width, y + height - radius);
+    ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+    ctx.lineTo(x + radius, y + height);
+    ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+    ctx.lineTo(x, y + radius);
+    ctx.quadraticCurveTo(x, y, x + radius, y);
+    ctx.closePath();
+}
 
-    if (t1Total < t2Total) {
-        banner.innerText = `🏆 Sieger: ${t1.name}`;
-        t1Winner = true;
-    } else if (t2Total < t1Total) {
-        banner.innerText = `🏆 Sieger: ${t2.name}`;
-        t2Winner = true;
+function drawProtocolImage(t1, t2, t1Total, t2Total) {
+    const canvas = document.getElementById('protocolCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const maxPlayers = Math.max(t1.players.length, t2.players.length);
+    const width = 800;
+    const height = 560 + (maxPlayers * 36);
+
+    canvas.width = width;
+    canvas.height = height;
+
+    // Hintergrund
+    ctx.fillStyle = "#1e2227";
+    ctx.fillRect(0, 0, width, height);
+
+    // Dekorativer Rahmen
+    ctx.strokeStyle = "#3a3f47";
+    ctx.lineWidth = 6;
+    ctx.strokeRect(12, 12, width - 24, height - 24);
+
+    // Header
+    ctx.fillStyle = "#f36f21";
+    ctx.font = "900 36px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("Kramer's Boßel App", width / 2, 65);
+
+    ctx.fillStyle = "#9aa0a6";
+    ctx.font = "18px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+    ctx.fillText(`Offizielles Spiel-Protokoll  •  ${new Date().toLocaleDateString('de-DE')}`, width / 2, 98);
+
+    // Sieger & Differenz berechnen (wenigste Würfe gewinnen!)
+    const diff = Math.abs(t1Total - t2Total);
+    const isDraw = t1Total === t2Total;
+    const t1Winner = t1Total < t2Total;
+    const t2Winner = t2Total < t1Total;
+    const winnerTeam = t1Winner ? t1 : t2;
+    const winnerTotal = t1Winner ? t1Total : t2Total;
+
+    // Sieger-Banner Box
+    const bannerY = 125;
+    const bannerH = 140;
+    roundRect(ctx, 40, bannerY, width - 80, bannerH, 16);
+    if (isDraw) {
+        ctx.fillStyle = "#37474f";
+        ctx.fill();
+        ctx.strokeStyle = "#78909c";
     } else {
-        banner.innerText = `🤝 Unentschieden!`;
-        banner.style.background = "#546e7a";
-        banner.style.borderColor = "#78909c";
+        ctx.fillStyle = "#1b3b1e";
+        ctx.fill();
+        ctx.strokeStyle = "#4caf50";
+    }
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    if (isDraw) {
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 34px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+        ctx.fillText("🤝 UNENTSCHIEDEN!", width / 2, bannerY + 60);
+        ctx.fillStyle = "#cfd8dc";
+        ctx.font = "22px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+        ctx.fillText(`Beide Teams haben genau ${t1Total} Würfe benötigt.`, width / 2, bannerY + 102);
+    } else {
+        ctx.fillStyle = "#81c784";
+        ctx.font = "bold 18px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+        ctx.fillText("SIEGER (WENIGSTE WÜRFE)", width / 2, bannerY + 36);
+
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "900 38px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+        ctx.fillText(`🏆 ${winnerTeam.name}`, width / 2, bannerY + 82);
+
+        // Differenz-Badge im Banner
+        const diffText = diff === 1 ? "1 Wurf weniger" : `${diff} Würfe weniger`;
+        ctx.fillStyle = "#ffd54f";
+        ctx.font = "bold 22px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+        ctx.fillText(`Gesamt: ${winnerTotal} Würfe  •  Vorsprung: ${diffText}`, width / 2, bannerY + 120);
     }
 
-    summary.innerHTML = `
-        <div class="score-box ${t1Winner ? 'winner' : ''}">
-            <span><strong class="t1-color">${t1.name}</strong> ${t1Winner ? '👑 (Sieger)' : ''}</span>
-            <strong>${t1Total} Würfe</strong>
-        </div>
-        <div class="score-box ${t2Winner ? 'winner' : ''}">
-            <span><strong class="t2-color">${t2.name}</strong> ${t2Winner ? '👑 (Sieger)' : ''}</span>
-            <strong>${t2Total} Würfe</strong>
-        </div>
-    `;
+    // Team-Boxen nebeneinander
+    const boxY = 290;
+    const boxW = (width - 105) / 2;
+    const boxH = height - boxY - 40;
+
+    const teamsData = [
+        { team: t1, total: t1Total, isWinner: t1Winner, color: "#f36f21", x: 40 },
+        { team: t2, total: t2Total, isWinner: t2Winner, color: "#42a5f5", x: 40 + boxW + 25 }
+    ];
+
+    teamsData.forEach(data => {
+        roundRect(ctx, data.x, boxY, boxW, boxH, 14);
+        ctx.fillStyle = "#262b31";
+        ctx.fill();
+        ctx.strokeStyle = data.isWinner ? "#4caf50" : data.color;
+        ctx.lineWidth = data.isWinner ? 4 : 2;
+        ctx.stroke();
+
+        // Team-Name
+        ctx.fillStyle = data.color;
+        ctx.font = "bold 24px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+        ctx.textAlign = "center";
+        const title = data.isWinner ? `👑 ${data.team.name}` : data.team.name;
+        ctx.fillText(title, data.x + boxW / 2, boxY + 42);
+
+        // Gesamtwürfe
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "900 42px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+        ctx.fillText(`${data.total}`, data.x + boxW / 2, boxY + 95);
+
+        ctx.fillStyle = "#9aa0a6";
+        ctx.font = "16px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+        ctx.fillText("Gesamtwürfe", data.x + boxW / 2, boxY + 120);
+
+        // Trennlinie
+        ctx.strokeStyle = "#3a3f47";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(data.x + 20, boxY + 140);
+        ctx.lineTo(data.x + boxW - 20, boxY + 140);
+        ctx.stroke();
+
+        // Spielerliste
+        data.team.players.forEach((p, idx) => {
+            const pY = boxY + 175 + (idx * 36);
+            ctx.fillStyle = "#e0e0e0";
+            ctx.font = "18px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+            ctx.textAlign = "left";
+            ctx.fillText(p.name, data.x + 25, pY);
+
+            ctx.fillStyle = data.color;
+            ctx.font = "bold 18px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+            ctx.textAlign = "right";
+            ctx.fillText(`${p.throws} W.`, data.x + boxW - 25, pY);
+        });
+    });
+
+    // Canvas als Bild in <img> laden
+    const imgElement = document.getElementById('protocolImage');
+    imgElement.src = canvas.toDataURL('image/png');
 }
 
 function downloadProtocol() {
-    const t1 = gameState.teams[0];
-    const t2 = gameState.teams[1];
-
-    const t1Total = t1.players.reduce((s,p) => s + p.throws, 0);
-    const t2Total = t2.players.reduce((s,p) => s + p.throws, 0);
-
-    let winnerText = "Unentschieden";
-    if (t1Total < t2Total) winnerText = `${t1.name} gewinnt mit ${t1Total} Würfen!`;
-    if (t2Total < t1Total) winnerText = `${t2.name} gewinnt mit ${t2Total} Würfen!`;
-
-    let content = `=======================================\n`;
-    content += `        BOßEL SPIEL-PROTOKOLL          \n`;
-    content += `        Datum: ${new Date().toLocaleDateString()}       \n`;
-    content += `=======================================\n\n`;
-    
-    content += `ENDERGEBNIS:\n`;
-    content += `---------------------------------------\n`;
-    content += `${t1.name}: ${t1Total} Gesamtwürfe\n`;
-    content += `${t2.name}: ${t2Total} Gesamtwürfe\n`;
-    content += `---------------------------------------\n`;
-    content += `ERGEBNIS: ${winnerText}\n`;
-    content += `=======================================\n`;
-
-    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const canvas = document.getElementById('protocolCanvas');
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `Bossel_Ergebnis_${new Date().toISOString().slice(0,10)}.txt`;
+    a.href = canvas.toDataURL('image/png');
+    a.download = `Bossel_Ergebnis_${new Date().toISOString().slice(0,10)}.png`;
     a.click();
 }
 
