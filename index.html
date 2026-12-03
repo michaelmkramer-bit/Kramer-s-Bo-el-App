@@ -31,6 +31,7 @@
         .btn-undo { background: #546e7a; color: white; font-weight: bold; border: none; cursor: pointer; padding: 10px; font-size: 15px; }
         .btn-undo:disabled { background: #37474f; color: #78909c; cursor: not-allowed; }
         .btn-add { background: #424242; color: #ffb74d; border: 1px dashed #ffb74d; font-size: 14px; cursor: pointer; }
+        .btn-add:disabled { opacity: 0.5; cursor: not-allowed; }
         
         .team-container { display: flex; gap: 10px; }
         .team-col { flex: 1; border: 2px solid #3a3f47; padding: 12px; border-radius: 10px; background: #1e2227; }
@@ -71,14 +72,12 @@
         <h2 style="text-align: center; margin-top: 0;">Spieler-Einrichtung</h2>
         
         <h3 class="t1-color">Sven</h3>
-        <input type="text" id="t1Name" value="Sven">
         <div id="t1Players"></div>
-        <button type="button" class="btn-add" onclick="addPlayerField(1)">+ Spieler hinzufügen (max. 9)</button>
+        <button type="button" id="btnAdd1" class="btn-add" onclick="addPlayerField(1)">+ Spieler hinzufügen (max. 9)</button>
 
-        <h3 class="t2-color">Michi</h3>
-        <input type="text" id="t2Name" value="Michi">
+        <h3 class="t2-color">Miche</h3>
         <div id="t2Players"></div>
-        <button type="button" class="btn-add" onclick="addPlayerField(2)">+ Spieler hinzufügen (max. 9)</button>
+        <button type="button" id="btnAdd2" class="btn-add" onclick="addPlayerField(2)">+ Spieler hinzufügen (max. 9)</button>
 
         <br><br>
         <button class="btn-start" onclick="startGame()">Spiel Starten</button>
@@ -109,14 +108,14 @@
                 <div id="t1List"></div>
             </div>
             
-            <!-- MICHI SPALTE -->
+            <!-- MICHE SPALTE -->
             <div class="team-col t2">
                 <button id="btnThrow2" class="btn-team2" onclick="recordThrow(1)">
                     Wurf Eintragen
                     <span id="nextP2Display" class="sub-text">Dran: -</span>
                 </button>
                 
-                <div id="t2Title" class="team-header t2-color" style="margin-top:15px;">Michi</div>
+                <div id="t2Title" class="team-header t2-color" style="margin-top:15px;">Miche</div>
                 <p id="t2Stats" style="text-align:center; margin:5px 0 10px 0; font-size:14px;">Gesamt: 0 Würfe</p>
                 <div id="t2List"></div>
             </div>
@@ -143,6 +142,9 @@
     </div>
 
 <script>
+const MAX_PLAYERS_PER_TEAM = 9;
+const TEAM_NAMES = ["Sven", "Miche"];
+
 let gameState = {
     isGameActive: false,
     teams: [],
@@ -180,23 +182,44 @@ function initSetup() {
         }
     }
 
-    addPlayerField(1, "Spieler 1");
-    addPlayerField(2, "Spieler 1");
+    addPlayerField(1);
+    addPlayerField(2);
 }
 
 function saveState() {
     localStorage.setItem('bossel_game_state', JSON.stringify(gameState));
 }
 
-function addPlayerField(teamNum, defaultValue = "") {
-    const container = document.getElementById(`t${teamNum}Players`); if(container.children.length < 9) { const input = document.createElement("input"); input.type = "text"; input.placeholder = `Spieler ${container.children.length + 1}`;
-        input.value = defaultValue || `Spieler ${container.children.length + 1}`; container.appendChild(input); } }  function startGame() { const getPlayers = (teamNum) => { const inputs = document.querySelectorAll(`#t${teamNum}Players input`);
-        return Array.from(inputs).map(i => ({ name: i.value.trim() || i.placeholder, throws: 0 }));
+function addPlayerField(teamNum) {
+    const container = document.getElementById(`t${teamNum}Players`);
+    if (container.children.length < MAX_PLAYERS_PER_TEAM) {
+        const idx = container.children.length + 1;
+        const defaultName = `Spieler ${idx}`;
+        const input = document.createElement("input");
+        input.type = "text";
+        input.placeholder = defaultName;
+        input.value = defaultName;
+        container.appendChild(input);
+
+        if (container.children.length >= MAX_PLAYERS_PER_TEAM) {
+            const btn = document.getElementById(`btnAdd${teamNum}`);
+            if (btn) btn.disabled = true;
+        }
+    }
+}
+
+function startGame() {
+    const getPlayers = (teamNum) => {
+        const inputs = Array.from(document.querySelectorAll(`#t${teamNum}Players input`)).slice(0, MAX_PLAYERS_PER_TEAM);
+        return inputs.map((input, idx) => ({
+            name: input.value.trim() || `Spieler ${idx + 1}`,
+            throws: 0
+        }));
     };
 
     gameState.teams = [
-        { name: document.getElementById('t1Name').value || "Sven", players: getPlayers(1), nextP: 0 },
-        { name: document.getElementById('t2Name').value || "Michi", players: getPlayers(2), nextP: 0 }
+        { name: TEAM_NAMES[0], players: getPlayers(1), nextP: 0 },
+        { name: TEAM_NAMES[1], players: getPlayers(2), nextP: 0 }
     ];
     gameState.history = [];
     gameState.isGameActive = true;
@@ -247,10 +270,25 @@ function updateUI() {
     const t2 = gameState.teams[1];
 
     document.getElementById('nextP1Display').innerText = `Dran: ${t1.players[t1.nextP].name}`;
-    document.getElementById('nextP2Display').innerText = `Dran: ${t2.players[t2.nextP].name}`;  const undoBtn = document.getElementById('btnUndo'); undoBtn.disabled = gameState.history.length === 0;  [0, 1].forEach(idx => { const t = gameState.teams[idx]; const totalThrows = t.players.reduce((sum, p) => sum + p.throws, 0);  document.getElementById(`t${idx+1}Title`).innerText = t.name;
+    document.getElementById('nextP2Display').innerText = `Dran: ${t2.players[t2.nextP].name}`;
+
+    const undoBtn = document.getElementById('btnUndo');
+    undoBtn.disabled = gameState.history.length === 0;
+
+    [0, 1].forEach(idx => {
+        const t = gameState.teams[idx];
+        const totalThrows = t.players.reduce((sum, p) => sum + p.throws, 0);
+        
+        document.getElementById(`t${idx+1}Title`).innerText = t.name;
         document.getElementById(`t${idx+1}Stats`).innerText = `Gesamt: ${totalThrows} Würfe`;
         
-        const list = document.getElementById(`t${idx+1}List`); list.innerHTML = "";  t.players.forEach((p, pIdx) => { const isNext = pIdx === t.nextP; const item = document.createElement('div'); item.className = `player-item ${isNext ? 'next' : ''}`;
+        const list = document.getElementById(`t${idx+1}List`);
+        list.innerHTML = "";
+        
+        t.players.forEach((p, pIdx) => {
+            const isNext = pIdx === t.nextP;
+            const item = document.createElement('div');
+            item.className = `player-item ${isNext ? 'next' : ''}`;
             item.innerHTML = `
                 <span>${p.name}${isNext ? ' ◄' : ''}</span>
                 <span class="badge">${p.throws}</span>
@@ -311,46 +349,4 @@ function drawProtocolImage(t1, t2, t1Total, t2Total) {
     // Dekorativer Rahmen
     ctx.strokeStyle = "#3a3f47";
     ctx.lineWidth = 6;
-    ctx.strokeRect(12, 12, width - 24, height - 24);
-
-    // Header
-    ctx.fillStyle = "#f36f21";
-    ctx.font = "900 36px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("Kramer's Boßel App", width / 2, 65);
-
-    ctx.fillStyle = "#9aa0a6";
-    ctx.font = "18px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-    ctx.fillText(`Offizielles Spiel-Protokoll  •  ${new Date().toLocaleDateString('de-DE')}`, width / 2, 98);
-
-    // Sieger & Differenz berechnen (wenigste Würfe gewinnen!)
-    const diff = Math.abs(t1Total - t2Total);
-    const isDraw = t1Total === t2Total;
-    const t1Winner = t1Total < t2Total;
-    const t2Winner = t2Total < t1Total;
-    const winnerTeam = t1Winner ? t1 : t2;
-    const winnerTotal = t1Winner ? t1Total : t2Total;
-
-    // Sieger-Banner Box
-    const bannerY = 125;
-    const bannerH = 140;
-    roundRect(ctx, 40, bannerY, width - 80, bannerH, 16);
-    if (isDraw) {
-        ctx.fillStyle = "#37474f";
-        ctx.fill();
-        ctx.strokeStyle = "#78909c";
-    } else {
-        ctx.fillStyle = "#1b3b1e";
-        ctx.fill();
-        ctx.strokeStyle = "#4caf50";
-    }
-    ctx.lineWidth = 4;
-    ctx.stroke();
-
-    if (isDraw) {
-        ctx.fillStyle = "#ffffff";
-        ctx.font = "bold 34px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-        ctx.fillText("🤝 UNENTSCHIEDEN!", width / 2, bannerY + 60);
-        ctx.fillStyle = "#cfd8dc";
-        ctx.font = "22px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-        ctx.fillText(`Beide
+    ctx.strokeRect(12, 12, width - 24, height -
